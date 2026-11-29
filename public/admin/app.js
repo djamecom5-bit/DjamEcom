@@ -49,10 +49,11 @@
   async function init() {
     try { me = await api('me'); } catch (e) { return; }
     cfg = await (await fetch('/api/config')).json();
-    if (me.role === 'admin') agents = await api('admin/agents').catch(() => []);
+    agents = await api('admin/agents').catch(() => []);
     const tabs = [['orders', 'الطلبات'], ['abandoned', 'السلات المتروكة'], ['stats', 'الإحصائيات']];
-    if (me.role === 'admin') tabs.push(['users', 'المستخدمون'], ['settings', 'الإعدادات']);
-    $('#app').innerHTML = `<div class="top"><div><b>🪑 لوحة التحكم</b><small>${esc(me.name)} · ${me.role === 'admin' ? 'مدير' : 'مؤكّد'}</small></div><button id="out">خروج</button></div>
+    if (me.role === 'admin') tabs.push(['users', 'المستخدمون']);
+    tabs.push(['settings', 'الإعدادات']);
+    $('#app').innerHTML = `<div class="top"><div><b>🪑 لوحة التحكم</b><small>${esc(me.name)} · ${me.role === 'admin' ? 'سوبر أدمن' : 'أدمن'}</small></div><button id="out">خروج</button></div>
       <nav>${tabs.map(([k, l]) => `<button data-v="${k}">${l}<span class="n" id="n-${k}" hidden></span></button>`).join('')}</nav><main id="main"></main>`;
     $$('nav button').forEach((b) => (b.onclick = () => go(b.dataset.v)));
     $('#out').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); showLogin(); };
@@ -75,7 +76,7 @@
 
   /* ---------- orders ---------- */
   function pOrders() {
-    const admin = me.role === 'admin';
+    const admin = true;   // confirmers have full order powers
     $('#main').innerHTML = `<div class="chips" id="chips"></div>
       <div class="bar"><input id="q" type="search" placeholder="بحث: اسم / هاتف / رقم الطلب" value="${esc(F.q)}">
       ${admin ? `<select id="ag"><option value="">كل الموظفين</option><option value="none">غير مُسند</option>${agents.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
@@ -127,7 +128,7 @@
   }
   async function openOrder(id) {
     let o; try { o = await api('admin/orders/' + id); } catch (e) { return fail(e); }
-    const admin = me.role === 'admin', locked = ['shipped', 'delivered', 'returned'].includes(o.status) && !admin;
+    const admin = true, locked = ['shipped', 'delivered', 'returned'].includes(o.status) && !admin;
     const stOpts = (admin ? Object.keys(ST) : CONF_ST).map((k) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${ST[k][0]}</option>`).join('');
     modal(`<h3><span>طلب ${esc(o.ref)}</span><button class="x">×</button></h3>
       <div class="acts" style="margin:0 0 12px"><a href="tel:${esc(o.phone)}">📞 اتصال</a><a class="wa" href="${waLink(o.phone)}" target="_blank" rel="noopener">واتساب</a></div>
@@ -211,15 +212,15 @@
       <div class="stat"><small>جديدة (بانتظار الاتصال)</small><b>${s.newCount}</b></div><div class="stat"><small>نسبة التأكيد</small><b>${total ? Math.round((conf / total) * 100) : 0}%</b></div>
       <div class="stat"><small>مُسلَّمة</small><b>${by.delivered?.c || 0}</b></div><div class="stat"><small>مرتجعة</small><b>${by.returned?.c || 0}</b></div></div>
       <div class="card" style="margin-top:12px"><b>الطلبات — آخر 14 يوم</b><div class="bars" style="margin-top:26px">${days.map((d) => `<div style="height:${(d[1] / mx) * 100}%"><span>${d[1] || ''}</span></div>`).join('')}</div><div class="lbls">${days.map((d) => `<span>${d[0].slice(8)}</span>`).join('')}</div></div>
-      ${me.role === 'admin' ? `<div class="card"><b>أداء المؤكّدين</b><table><tr><th>الموظف</th><th>بانتظار</th><th>مؤكدة</th><th>ملغاة</th><th>المجموع</th></tr>${s.agents.map((a) => `<tr><td>${esc(a.name)}</td><td>${a.pending || 0}</td><td>${a.confirmed || 0}</td><td>${a.cancelled || 0}</td><td>${a.total || 0}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">لا يوجد مؤكّدون — أضفهم من "المستخدمون"</td></tr>'}</table></div>` : ''}`;
+      ${true ? `<div class="card"><b>أداء المؤكّدين</b><table><tr><th>الموظف</th><th>بانتظار</th><th>مؤكدة</th><th>ملغاة</th><th>المجموع</th></tr>${s.agents.map((a) => `<tr><td>${esc(a.name)}</td><td>${a.pending || 0}</td><td>${a.confirmed || 0}</td><td>${a.cancelled || 0}</td><td>${a.total || 0}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">لا يوجد مؤكّدون — أضفهم من "المستخدمون"</td></tr>'}</table></div>` : ''}`;
   }
 
   /* ---------- users ---------- */
   async function pUsers() {
     let us; try { us = await api('admin/users'); } catch (e) { return fail(e); }
     $('#main').innerHTML = `<div class="card"><b>إضافة مستخدم</b><div class="r2" style="margin-top:8px"><div class="f"><label>الاسم</label><input id="u-name"></div><div class="f"><label>اسم الدخول (لاتيني)</label><input id="u-user" dir="ltr" autocapitalize="off"></div>
-      <div class="f"><label>كلمة المرور</label><input id="u-pass" dir="ltr"></div><div class="f"><label>الدور</label><select id="u-role"><option value="confirmer">مؤكّد</option><option value="admin">مدير</option></select></div></div><button class="btn" id="u-add">إضافة</button></div>
-      <div class="card"><table><tr><th>الاسم</th><th>الدخول</th><th>الدور</th><th></th></tr>${us.map((u) => `<tr><td>${esc(u.name)}</td><td dir="ltr">${esc(u.username)}</td><td>${u.role === 'admin' ? 'مدير' : 'مؤكّد'}</td>
+      <div class="f"><label>كلمة المرور</label><input id="u-pass" dir="ltr"></div><div class="f"><label>الدور</label><select id="u-role"><option value="confirmer">أدمن</option><option value="admin">سوبر أدمن</option></select></div></div><button class="btn" id="u-add">إضافة</button></div>
+      <div class="card"><table><tr><th>الاسم</th><th>الدخول</th><th>الدور</th><th></th></tr>${us.map((u) => `<tr><td>${esc(u.name)}</td><td dir="ltr">${esc(u.username)}</td><td>${u.role === 'admin' ? 'سوبر أدمن' : 'أدمن'}</td>
       <td style="white-space:nowrap"><button class="btn sm ghost" data-pw="${u.id}">كلمة المرور</button> <button class="btn sm ${u.active ? 'red' : ''}" data-act="${u.id}" data-v="${u.active ? 0 : 1}">${u.active ? 'تعطيل' : 'تفعيل'}</button></td></tr>`).join('')}</table></div>`;
     $('#u-add').onclick = async () => { try { await api('admin/users', { method: 'POST', body: { name: $('#u-name').value, username: $('#u-user').value, password: $('#u-pass').value, role: $('#u-role').value } }); toast('تمت الإضافة'); agents = await api('admin/agents'); pUsers(); } catch (e) { fail(e); } };
     $$('[data-pw]').forEach((b) => (b.onclick = async () => { const p = prompt('كلمة المرور الجديدة (6 أحرف على الأقل)'); if (!p) return; try { await api('admin/users/' + b.dataset.pw, { method: 'PATCH', body: { password: p } }); toast('تم التغيير'); } catch (e) { fail(e); } }));
@@ -229,6 +230,8 @@
   /* ---------- settings ---------- */
   async function pSettings() {
     let s; try { s = await api('admin/settings'); } catch (e) { return fail(e); }
+    const A = me.role === 'admin';   // only the owner sees pixel / sheets / delivery API / fees
+    if (!A) s = { whatsapp: '', phone_display: '', pixel_id: '', tiktok_pixel_id: '', abandoned_after_min: 5, sheets_url: '', sheets_secret: '', delivery_provider: 'none', auto_ship: false, delivery_config: {}, providers: [], wilayas: [], fees: {}, ...s };
     const inp = (id, label, val, type = 'text', extra = '') => `<div class="f"><label>${label}</label><input id="s-${id}" type="${type}" value="${esc(val)}" ${extra}></div>`;
     $('#main').innerHTML = `
       <details open><summary>المنتج والأسعار</summary><div>${inp('product_name', 'اسم المنتج', s.product_name)}
@@ -255,14 +258,17 @@
         <table><tr><th>الولاية</th><th>منزل</th><th>مكتب</th></tr>${s.wilayas.map((n, i) => `<tr><td>${i + 1} - ${n}</td><td><input class="fee" data-c="${i + 1}" data-t="home" type="number" value="${s.fees[i + 1].home}" style="width:80px"></td><td><input class="fee" data-c="${i + 1}" data-t="desk" type="number" value="${s.fees[i + 1].desk}" style="width:80px"></td></tr>`).join('')}</table>
       </div></details>
       <button class="btn" id="s-save" style="width:100%;margin-top:6px">حفظ الإعدادات</button>`;
+    if (!A) $$('#main details').forEach((d) => { if (!d.querySelector('summary').textContent.includes('المنتج')) d.remove(); });
     const g = (id) => $('#s-' + id).value;
     $('#s-save').onclick = async () => {
+      const colors = {}; s.colors.forEach((c) => (colors[c.id] = { name: g('cn-' + c.id), frame: g('cf-' + c.id) }));
+      if (!A) { try { await api('admin/settings', { method: 'PUT', body: { product_name: g('product_name'), price: +g('price'), old_price: +g('old_price'), free_delivery_qty: +g('free_delivery_qty'), store_open: $('#s-store_open').checked, colors } }); cfg = await (await fetch('/api/config')).json(); toast('تم الحفظ'); } catch (e) { fail(e); } return; }
       let dc = {}; try { dc = JSON.parse(g('delivery_config') || '{}'); } catch { return toast('JSON غير صالح في إعدادات API', true); }
       const fees = {}; $$('.fee').forEach((i) => { (fees[i.dataset.c] = fees[i.dataset.c] || {})[i.dataset.t] = +i.value; });
-      const colors = {}; s.colors.forEach((c) => (colors[c.id] = { name: g('cn-' + c.id), frame: g('cf-' + c.id) }));
       const body = { product_name: g('product_name'), price: +g('price'), old_price: +g('old_price'), free_delivery_qty: +g('free_delivery_qty'), whatsapp: g('whatsapp'), phone_display: g('phone_display'), pixel_id: g('pixel_id'), tiktok_pixel_id: g('tiktok_pixel_id'), abandoned_after_min: +g('abandoned_after_min'), sheets_url: g('sheets_url'), sheets_secret: g('sheets_secret'), delivery_provider: g('delivery_provider'), delivery_config: dc, store_open: $('#s-store_open').checked, auto_ship: $('#s-auto_ship').checked, fees, colors };
       try { await api('admin/settings', { method: 'PUT', body }); cfg = await (await fetch('/api/config')).json(); toast('تم الحفظ'); } catch (e) { fail(e); }
     };
+    if (A) {
     $('#fill-home').onclick = () => { const v = +$('#bulk-home').value; if (!v) return; $$('.fee[data-t="home"]').forEach((i) => (i.value = v)); };
     $('#fill-desk').onclick = () => { const v = +$('#bulk-desk').value; if (!v) return; $$('.fee[data-t="desk"]').forEach((i) => (i.value = v)); };
     $('#fetch-fees').onclick = async () => {
@@ -284,6 +290,7 @@
     };
     $('#sh-test').onclick = async () => { try { await api('admin/sheets/test', { method: 'POST' }); toast('✅ الاتصال ناجح'); } catch (e) { fail(e); } };
     $('#sh-all').onclick = async (e) => { e.target.disabled = true; try { const r = await api('admin/sheets/sync-all', { method: 'POST' }); toast('تمت مزامنة ' + r.count + ' طلب'); } catch (er) { fail(er); } e.target.disabled = false; };
+    }
   }
 
   init();
