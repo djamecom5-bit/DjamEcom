@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const path = require('path');
 const { db, WILAYAS, getSetting, setSetting, allSettings, ready } = require('./src/db');
-const { sendOrder, providerKeys } = require('./src/delivery');
+const { sendOrder, fetchProviderFees, providerKeys } = require('./src/delivery');
 const sheets = require('./src/sheets');
 
 const app = express();
@@ -347,6 +347,15 @@ adm.put('/settings', auth('admin'), async (req, res) => {
   if (b.colors) await setSetting('colors', (await getSetting('colors')).map((c) => ({ ...c, name: clean(b.colors[c.id]?.name, 30) || c.name, frame: clean(b.colors[c.id]?.frame, 30) || c.frame })));
   if (b.delivery_config && typeof b.delivery_config === 'object') await setSetting('delivery_config', b.delivery_config);
   res.json({ ok: true });
+});
+adm.get('/delivery/fees', auth('admin'), async (req, res) => {
+  try {
+    const provider = await getSetting('delivery_provider');
+    if (!provider || provider === 'none') return res.status(400).json({ error: 'لم يتم اختيار شركة توصيل' });
+    const config = await getSetting('delivery_config') || {};
+    const fees = await fetchProviderFees(provider, config);
+    res.json({ fees });
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 adm.post('/sheets/test', auth('admin'), async (req, res) => {
   try { await sheets.ping(); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message }); }
