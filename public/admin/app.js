@@ -9,6 +9,7 @@
   const when = (d) => { if (!d) return ''; const t = new Date(d.replace(' ', 'T') + 'Z'); const p = (n) => String(n).padStart(2, '0'); return `${p(t.getDate())}/${p(t.getMonth() + 1)} ${p(t.getHours())}:${p(t.getMinutes())}`; };
   const waLink = (ph) => 'https://wa.me/213' + String(ph).replace(/^0/, '');
 
+  const roleName = (r) => ({ admin: 'سوبر أدمن', manager: 'أدمن', confirmer: 'مؤكّد' }[r] || r);
   let me = null, cfg = null, view = 'orders', stats = null, lastNew = null, agents = [];
   const F = { status: 'all', q: '', page: 1, assigned: '', from: '', to: '' };
 
@@ -51,9 +52,8 @@
     cfg = await (await fetch('/api/config')).json();
     agents = await api('admin/agents').catch(() => []);
     const tabs = [['orders', 'الطلبات'], ['abandoned', 'السلات المتروكة'], ['stats', 'الإحصائيات']];
-    if (me.role === 'admin') tabs.push(['users', 'المستخدمون']);
-    tabs.push(['settings', 'الإعدادات']);
-    $('#app').innerHTML = `<div class="top"><div><b>🪑 لوحة التحكم</b><small>${esc(me.name)} · ${me.role === 'admin' ? 'سوبر أدمن' : 'أدمن'}</small></div><button id="out">خروج</button></div>
+    if (me.role !== 'confirmer') tabs.push(['users', 'المستخدمون'], ['settings', 'الإعدادات']);
+    $('#app').innerHTML = `<div class="top"><div><b>🪑 لوحة التحكم</b><small>${esc(me.name)} · ${roleName(me.role)}</small></div><button id="out">خروج</button></div>
       <nav>${tabs.map(([k, l]) => `<button data-v="${k}">${l}<span class="n" id="n-${k}" hidden></span></button>`).join('')}</nav><main id="main"></main>`;
     $$('nav button').forEach((b) => (b.onclick = () => go(b.dataset.v)));
     $('#out').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); showLogin(); };
@@ -76,7 +76,7 @@
 
   /* ---------- orders ---------- */
   function pOrders() {
-    const admin = true;   // confirmers have full order powers
+    const admin = me.role !== 'confirmer';
     $('#main').innerHTML = `<div class="chips" id="chips"></div>
       <div class="bar"><input id="q" type="search" placeholder="بحث: اسم / هاتف / رقم الطلب" value="${esc(F.q)}">
       ${admin ? `<select id="ag"><option value="">كل الموظفين</option><option value="none">غير مُسند</option>${agents.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
@@ -128,7 +128,7 @@
   }
   async function openOrder(id) {
     let o; try { o = await api('admin/orders/' + id); } catch (e) { return fail(e); }
-    const admin = true, locked = ['shipped', 'delivered', 'returned'].includes(o.status) && !admin;
+    const admin = me.role !== 'confirmer', locked = ['shipped', 'delivered', 'returned'].includes(o.status) && !admin;
     const stOpts = (admin ? Object.keys(ST) : CONF_ST).map((k) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${ST[k][0]}</option>`).join('');
     modal(`<h3><span>طلب ${esc(o.ref)}</span><button class="x">×</button></h3>
       <div class="acts" style="margin:0 0 12px"><a href="tel:${esc(o.phone)}">📞 اتصال</a><a class="wa" href="${waLink(o.phone)}" target="_blank" rel="noopener">واتساب</a></div>
@@ -212,15 +212,15 @@
       <div class="stat"><small>جديدة (بانتظار الاتصال)</small><b>${s.newCount}</b></div><div class="stat"><small>نسبة التأكيد</small><b>${total ? Math.round((conf / total) * 100) : 0}%</b></div>
       <div class="stat"><small>مُسلَّمة</small><b>${by.delivered?.c || 0}</b></div><div class="stat"><small>مرتجعة</small><b>${by.returned?.c || 0}</b></div></div>
       <div class="card" style="margin-top:12px"><b>الطلبات — آخر 14 يوم</b><div class="bars" style="margin-top:26px">${days.map((d) => `<div style="height:${(d[1] / mx) * 100}%"><span>${d[1] || ''}</span></div>`).join('')}</div><div class="lbls">${days.map((d) => `<span>${d[0].slice(8)}</span>`).join('')}</div></div>
-      ${true ? `<div class="card"><b>أداء المؤكّدين</b><table><tr><th>الموظف</th><th>بانتظار</th><th>مؤكدة</th><th>ملغاة</th><th>المجموع</th></tr>${s.agents.map((a) => `<tr><td>${esc(a.name)}</td><td>${a.pending || 0}</td><td>${a.confirmed || 0}</td><td>${a.cancelled || 0}</td><td>${a.total || 0}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">لا يوجد مؤكّدون — أضفهم من "المستخدمون"</td></tr>'}</table></div>` : ''}`;
+      ${me.role !== 'confirmer' ? `<div class="card"><b>أداء المؤكّدين</b><table><tr><th>الموظف</th><th>بانتظار</th><th>مؤكدة</th><th>ملغاة</th><th>المجموع</th></tr>${s.agents.map((a) => `<tr><td>${esc(a.name)}</td><td>${a.pending || 0}</td><td>${a.confirmed || 0}</td><td>${a.cancelled || 0}</td><td>${a.total || 0}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">لا يوجد مؤكّدون — أضفهم من "المستخدمون"</td></tr>'}</table></div>` : ''}`;
   }
 
   /* ---------- users ---------- */
   async function pUsers() {
     let us; try { us = await api('admin/users'); } catch (e) { return fail(e); }
     $('#main').innerHTML = `<div class="card"><b>إضافة مستخدم</b><div class="r2" style="margin-top:8px"><div class="f"><label>الاسم</label><input id="u-name"></div><div class="f"><label>اسم الدخول (لاتيني)</label><input id="u-user" dir="ltr" autocapitalize="off"></div>
-      <div class="f"><label>كلمة المرور</label><input id="u-pass" dir="ltr"></div><div class="f"><label>الدور</label><select id="u-role"><option value="confirmer">أدمن</option><option value="admin">سوبر أدمن</option></select></div></div><button class="btn" id="u-add">إضافة</button></div>
-      <div class="card"><table><tr><th>الاسم</th><th>الدخول</th><th>الدور</th><th></th></tr>${us.map((u) => `<tr><td>${esc(u.name)}</td><td dir="ltr">${esc(u.username)}</td><td>${u.role === 'admin' ? 'سوبر أدمن' : 'أدمن'}</td>
+      <div class="f"><label>كلمة المرور</label><input id="u-pass" dir="ltr"></div><div class="f"><label>الدور</label><select id="u-role"><option value="confirmer">مؤكّد</option><option value="manager">أدمن</option>${me.role === 'admin' ? '<option value="admin">سوبر أدمن</option>' : ''}</select></div></div><button class="btn" id="u-add">إضافة</button></div>
+      <div class="card"><table><tr><th>الاسم</th><th>الدخول</th><th>الدور</th><th></th></tr>${us.map((u) => `<tr><td>${esc(u.name)}</td><td dir="ltr">${esc(u.username)}</td><td>${roleName(u.role)}</td>
       <td style="white-space:nowrap"><button class="btn sm ghost" data-pw="${u.id}">كلمة المرور</button> <button class="btn sm ${u.active ? 'red' : ''}" data-act="${u.id}" data-v="${u.active ? 0 : 1}">${u.active ? 'تعطيل' : 'تفعيل'}</button></td></tr>`).join('')}</table></div>`;
     $('#u-add').onclick = async () => { try { await api('admin/users', { method: 'POST', body: { name: $('#u-name').value, username: $('#u-user').value, password: $('#u-pass').value, role: $('#u-role').value } }); toast('تمت الإضافة'); agents = await api('admin/agents'); pUsers(); } catch (e) { fail(e); } };
     $$('[data-pw]').forEach((b) => (b.onclick = async () => { const p = prompt('كلمة المرور الجديدة (6 أحرف على الأقل)'); if (!p) return; try { await api('admin/users/' + b.dataset.pw, { method: 'PATCH', body: { password: p } }); toast('تم التغيير'); } catch (e) { fail(e); } }));
