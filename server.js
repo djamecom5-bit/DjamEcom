@@ -149,8 +149,9 @@ app.post('/api/orders', limit('order', 6, 10 * 60e3), async (req, res) => {
 
 /* ---------- admin / confirmer API ---------- */
 const adm = express.Router();
-adm.use(auth('admin', 'confirmer'));
-const isAdmin = (req) => req.user.role === 'admin';
+adm.use(auth('admin', 'manager', 'confirmer'));
+const isAdmin = (req) => ['admin', 'manager'].includes(req.user.role);   // Superadmin + Admin: full order powers
+const isOwner = (req) => req.user.role === 'admin';                      // Superadmin only: pixel, sheets, delivery API, fees
 const ALG = "AT TIME ZONE 'Africa/Algiers'";
 
 function orderWhere(req, q) {
@@ -238,7 +239,7 @@ async function shipOne(id, userId) {
     throw e;
   }
 }
-adm.post('/orders/ship', auth('admin'), async (req, res) => {
+adm.post('/orders/ship', auth('admin', 'manager'), async (req, res) => {
   const out = [];
   for (const id of (req.body.ids || []).map(int).filter(Boolean)) {
     try { await shipOne(id, req.user.id); out.push({ id, ok: true }); } catch (e) { out.push({ id, ok: false, error: e.message }); }
@@ -305,10 +306,11 @@ adm.post('/abandoned/:id/convert', async (req, res) => {
 });
 
 /* users (admin) */
-adm.get('/users', auth('admin'), async (req, res) => res.json(await db.all('SELECT id,username,name,role,active,created_at FROM users ORDER BY id')));
-adm.post('/users', auth('admin'), async (req, res) => {
+adm.get('/users', auth('admin', 'manager'), async (req, res) => res.json(await db.all(`SELECT id,username,name,role,active,created_at FROM users ${isOwner(req) ? '' : "WHERE role<>'admin'"} ORDER BY id`)));
+adm.post('/users', auth('admin', 'manager'), async (req, res) => {
   const username = clean(req.body.username, 40).toLowerCase(), name = clean(req.body.name, 60), pw = String(req.body.password || '');
-  const role = req.body.role === 'admin' ? 'admin' : 'confirmer';
+  const role = ['admin', 'manager'].includes(req.body.role) ? req.body.role : 'confirmer';
+  if (role === 'admin' && !isOwner(req)) return res.status(403).json({ error: 'غير مسموح' });
   if (!/^[a-z0-9_.-]{3,}$/.test(username)) return res.status(400).json({ error: 'اسم المستخدم: أحرف لاتينية/أرقام (3 على الأقل)' });
   if (pw.length < 6) return res.status(400).json({ error: 'كلمة المرور 6 أحرف على الأقل' });
   if (!name) return res.status(400).json({ error: 'الاسم مطلوب' });
@@ -316,9 +318,9 @@ adm.post('/users', auth('admin'), async (req, res) => {
   catch (e) { if (e.code === '23505') return res.status(400).json({ error: 'اسم المستخدم مستعمل' }); throw e; }
   res.json({ ok: true });
 });
-adm.patch('/users/:id', auth('admin'), async (req, res) => {
+adm.patch('/users/:id', auth('admin', 'manager'), async (req, res) => {
   const u = await db.get('SELECT * FROM users WHERE id=?', int(req.params.id));
-  if (!u) return res.status(404).json({ error: 'غير موجود' });
+  if (!u || (u.role === 'admin' && !isOwner(req))) return res.status(404).json({ error: 'غير موجود' });
   const b = req.body || {};
   if (b.password) { if (String(b.password).length < 6) return res.status(400).json({ error: 'كلمة المرور 6 أحرف على الأقل' }); await db.run('UPDATE users SET password_hash=? WHERE id=?', bcrypt.hashSync(String(b.password), 10), u.id); }
   if (b.name) await db.run('UPDATE users SET name=? WHERE id=?', clean(b.name, 60), u.id);
@@ -331,9 +333,16 @@ adm.patch('/users/:id', auth('admin'), async (req, res) => {
 adm.get('/agents', async (req, res) => res.json(await db.all("SELECT id,name FROM users WHERE role='confirmer' AND active=1 ORDER BY id")));
 
 /* settings (admin) */
-adm.get('/settings', auth('admin'), async (req, res) => res.json({ ...(await allSettings()), wilayas: WILAYAS, providers: providerKeys() }));
-adm.put('/settings', auth('admin'), async (req, res) => {
-  const b = req.body || {};
+const PRODUCT_KEYS = ['product_name', 'price', 'old_price', 'free_delivery_qty', 'colors', 'store_open'];
+adm.get('/settings', auth('admin', 'manager'), async (req, res) => {
+  const all = await allSettings();
+  if (isOwner(req)) return res.json({ ...all, wilayas: WILAYAS, providers: providerKeys() });
+  const out = {}; PRODUCT_KEYS.forEach((k) => (out[k] = all[k]));   // confirmers never receive tokens/secrets/fees
+  res.json(out);
+});
+adm.put('/settings', auth('admin', 'manager'), async (req, res) => {
+  let b = req.body || {};
+  if (!isOwner(req)) { const only = {}; PRODUCT_KEYS.forEach((k) => { if (b[k] !== undefined) only[k] = b[k]; }); b = only; }
   const num = async (k, min = 0) => { if (b[k] !== undefined) await setSetting(k, Math.max(min, Math.round(+b[k] || 0))); };
   await num('price', 1); await num('old_price'); await num('free_delivery_qty'); await num('abandoned_after_min', 1);
   for (const k of ['product_name', 'whatsapp', 'phone_display', 'pixel_id', 'tiktok_pixel_id', 'delivery_provider']) if (b[k] !== undefined) await setSetting(k, clean(b[k], 100));
@@ -364,7 +373,7 @@ adm.post('/sheets/sync-all', auth('admin'), async (req, res) => {
   try { res.json({ ok: true, count: await sheets.syncAll() }); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-adm.get('/export.csv', auth('admin'), async (req, res) => {
+adm.get('/export.csv', auth('admin', 'manager'), async (req, res) => {
   const { sql, args } = orderWhere(req, req.query);
   const rows = await db.all(`${ORDER_SELECT} ${sql} ORDER BY o.id DESC`, ...args);
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
