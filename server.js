@@ -324,10 +324,27 @@ adm.patch('/users/:id', auth('admin', 'manager'), async (req, res) => {
   const b = req.body || {};
   if (b.password) { if (String(b.password).length < 6) return res.status(400).json({ error: 'كلمة المرور 6 أحرف على الأقل' }); await db.run('UPDATE users SET password_hash=? WHERE id=?', bcrypt.hashSync(String(b.password), 10), u.id); }
   if (b.name) await db.run('UPDATE users SET name=? WHERE id=?', clean(b.name, 60), u.id);
+  if (b.role !== undefined) {
+    if (!['admin', 'manager', 'confirmer'].includes(b.role)) return res.status(400).json({ error: 'دور غير صالح' });
+    if (b.role === 'admin' && !isOwner(req)) return res.status(403).json({ error: 'غير مسموح' });
+    if (u.id === req.user.id && b.role !== u.role) return res.status(400).json({ error: 'لا يمكنك تغيير دورك' });
+    await db.run('UPDATE users SET role=? WHERE id=?', b.role, u.id);
+  }
   if (b.active !== undefined) {
     if (u.id === req.user.id && !b.active) return res.status(400).json({ error: 'لا يمكنك تعطيل حسابك' });
     await db.run('UPDATE users SET active=? WHERE id=?', b.active ? 1 : 0, u.id);
   }
+  res.json({ ok: true });
+});
+adm.delete('/users/:id', auth('admin', 'manager'), async (req, res) => {
+  const u = await db.get('SELECT * FROM users WHERE id=?', int(req.params.id));
+  if (!u || (u.role === 'admin' && !isOwner(req))) return res.status(404).json({ error: 'غير موجود' });
+  if (u.id === req.user.id) return res.status(400).json({ error: 'لا يمكنك حذف حسابك' });
+  if (u.role === 'admin' && (await db.get("SELECT COUNT(*) c FROM users WHERE role='admin'")).c < 2) return res.status(400).json({ error: 'لا يمكن حذف آخر سوبر أدمن' });
+  await db.run('UPDATE orders SET assigned_to=NULL WHERE assigned_to=?', u.id);
+  await db.run('UPDATE carts SET assigned_to=NULL WHERE assigned_to=?', u.id);
+  await db.run('UPDATE order_logs SET user_id=NULL WHERE user_id=?', u.id);
+  await db.run('DELETE FROM users WHERE id=?', u.id);
   res.json({ ok: true });
 });
 adm.get('/agents', async (req, res) => res.json(await db.all("SELECT id,name FROM users WHERE role='confirmer' AND active=1 ORDER BY id")));
