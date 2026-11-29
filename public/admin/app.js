@@ -244,7 +244,16 @@
       <details><summary>شركة التوصيل (API)</summary><div><div class="f"><label>الشركة</label><select id="s-delivery_provider"><option value="none">— غير مربوطة —</option>${s.providers.map((p) => `<option value="${p}" ${s.delivery_provider === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
         <div class="f sw"><input type="checkbox" id="s-auto_ship" ${s.auto_ship ? 'checked' : ''}><label style="margin:0">إرسال تلقائي عند التأكيد</label></div>
         <div class="f"><label>إعدادات API (JSON: token, ...)</label><textarea id="s-delivery_config" rows="3" dir="ltr">${esc(JSON.stringify(s.delivery_config || {}, null, 1))}</textarea></div></div></details>
-      <details><summary>أسعار التوصيل حسب الولاية</summary><div><table><tr><th>الولاية</th><th>منزل</th><th>مكتب</th></tr>${s.wilayas.map((n, i) => `<tr><td>${i + 1} - ${n}</td><td><input class="fee" data-c="${i + 1}" data-t="home" type="number" value="${s.fees[i + 1].home}" style="width:80px"></td><td><input class="fee" data-c="${i + 1}" data-t="desk" type="number" value="${s.fees[i + 1].desk}" style="width:80px"></td></tr>`).join('')}</table></div></details>
+      <details><summary>أسعار التوصيل حسب الولاية</summary><div>
+        <div class="acts" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
+          <span style="font-size:13px;color:var(--m)">تعبئة سريعة:</span>
+          <span style="display:flex;gap:4px;align-items:center"><label style="font-size:12px">منزل</label><input id="bulk-home" type="number" style="width:70px" placeholder="دج"><button class="btn ghost sm" id="fill-home">تطبيق الكل</button></span>
+          <span style="display:flex;gap:4px;align-items:center"><label style="font-size:12px">مكتب</label><input id="bulk-desk" type="number" style="width:70px" placeholder="دج"><button class="btn ghost sm" id="fill-desk">تطبيق الكل</button></span>
+          <button class="btn ghost sm" id="fetch-fees">🔄 جلب من API الشركة</button>
+        </div>
+        <div id="fees-status" style="font-size:12px;color:var(--m);margin-bottom:6px"></div>
+        <table><tr><th>الولاية</th><th>منزل</th><th>مكتب</th></tr>${s.wilayas.map((n, i) => `<tr><td>${i + 1} - ${n}</td><td><input class="fee" data-c="${i + 1}" data-t="home" type="number" value="${s.fees[i + 1].home}" style="width:80px"></td><td><input class="fee" data-c="${i + 1}" data-t="desk" type="number" value="${s.fees[i + 1].desk}" style="width:80px"></td></tr>`).join('')}</table>
+      </div></details>
       <button class="btn" id="s-save" style="width:100%;margin-top:6px">حفظ الإعدادات</button>`;
     const g = (id) => $('#s-' + id).value;
     $('#s-save').onclick = async () => {
@@ -253,6 +262,25 @@
       const colors = {}; s.colors.forEach((c) => (colors[c.id] = { name: g('cn-' + c.id), frame: g('cf-' + c.id) }));
       const body = { product_name: g('product_name'), price: +g('price'), old_price: +g('old_price'), free_delivery_qty: +g('free_delivery_qty'), whatsapp: g('whatsapp'), phone_display: g('phone_display'), pixel_id: g('pixel_id'), tiktok_pixel_id: g('tiktok_pixel_id'), abandoned_after_min: +g('abandoned_after_min'), sheets_url: g('sheets_url'), sheets_secret: g('sheets_secret'), delivery_provider: g('delivery_provider'), delivery_config: dc, store_open: $('#s-store_open').checked, auto_ship: $('#s-auto_ship').checked, fees, colors };
       try { await api('admin/settings', { method: 'PUT', body }); cfg = await (await fetch('/api/config')).json(); toast('تم الحفظ'); } catch (e) { fail(e); }
+    };
+    $('#fill-home').onclick = () => { const v = +$('#bulk-home').value; if (!v) return; $$('.fee[data-t="home"]').forEach((i) => (i.value = v)); };
+    $('#fill-desk').onclick = () => { const v = +$('#bulk-desk').value; if (!v) return; $$('.fee[data-t="desk"]').forEach((i) => (i.value = v)); };
+    $('#fetch-fees').onclick = async () => {
+      const provider = $('#s-delivery_provider') ? $('#s-delivery_provider').value : '';
+      if (!provider || provider === 'none') { toast('اختر شركة التوصيل أولاً من قسم "شركة التوصيل (API)"', true); return; }
+      const st = $('#fees-status'); st.textContent = '⏳ جارٍ الجلب...';
+      try {
+        const r = await api('admin/delivery/fees');
+        if (r && r.fees) {
+          Object.keys(r.fees).forEach((code) => {
+            const hInp = $(`.fee[data-c="${code}"][data-t="home"]`);
+            const dInp = $(`.fee[data-c="${code}"][data-t="desk"]`);
+            if (hInp && r.fees[code].home != null) hInp.value = r.fees[code].home;
+            if (dInp && r.fees[code].desk != null) dInp.value = r.fees[code].desk;
+          });
+          st.textContent = `✅ تم جلب ${Object.keys(r.fees).length} ولاية — اضغط "حفظ الإعدادات" لتطبيق التغييرات`;
+        } else { st.textContent = '⚠️ لم يتم استقبال بيانات'; }
+      } catch (e) { st.textContent = '❌ فشل الجلب: ' + (e.message || 'خطأ'); }
     };
     $('#sh-test').onclick = async () => { try { await api('admin/sheets/test', { method: 'POST' }); toast('✅ الاتصال ناجح'); } catch (e) { fail(e); } };
     $('#sh-all').onclick = async (e) => { e.target.disabled = true; try { const r = await api('admin/sheets/sync-all', { method: 'POST' }); toast('تمت مزامنة ' + r.count + ' طلب'); } catch (er) { fail(er); } e.target.disabled = false; };
