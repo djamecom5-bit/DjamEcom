@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const path = require('path');
-const { db, WILAYAS, getSetting, setSetting, allSettings, ready } = require('./src/db');
+const { db, WILAYAS, WILAYAS_FR, getSetting, setSetting, allSettings, ready } = require('./src/db');
 const { sendOrder, fetchProviderFees, providerKeys } = require('./src/delivery');
 const sheets = require('./src/sheets');
 
@@ -132,7 +132,6 @@ app.post('/api/orders', limit('order', 6, 10 * 60e3), async (req, res) => {
   if (!validPhone(phone)) return res.status(400).json({ error: 'رقم الهاتف غير صحيح (مثال: 0555123456)' });
   if (!wc || wc < 1 || wc > 58) return res.status(400).json({ error: 'اختر الولاية' });
   if (commune.length < 2) return res.status(400).json({ error: 'أدخل البلدية' });
-  if (type === 'home' && address.length < 3) return res.status(400).json({ error: 'أدخل العنوان للتوصيل إلى المنزل' });
   if (!color) return res.status(400).json({ error: 'اختر اللون' });
 
   const dup = await db.get(`SELECT ref FROM orders WHERE phone=? AND color=? AND qty=? AND created_at > now() - interval '10 minutes' ORDER BY id DESC LIMIT 1`, phone, color.id, qty);
@@ -399,6 +398,25 @@ adm.get('/export.csv', auth('admin', 'manager'), async (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="orders.csv"');
   res.send(csv);
+});
+
+/* Ecotrack bulk-upload file (same columns as their template) */
+adm.get('/export-ecotrack.csv', auth('admin', 'manager'), async (req, res) => {
+  const q = { ...req.query, status: req.query.status || 'confirmed' };   // by default: confirmed orders, ready to ship
+  const { sql, args } = orderWhere(req, q);
+  const rows = await db.all(`${ORDER_SELECT} ${sql} ORDER BY o.id ASC`, ...args);
+  const colors = (await getSetting('colors')) || [], product = (await getSetting('product_name')) || 'Chaise de priere';
+  const cell = (v) => { const t = String(v ?? ''); return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const YN = '\n( si oui mettez OUI sinon laissez vide )';
+  const head = ['reference commande', 'nom et prenom du destinataire*', 'telephone*', 'telephone 2', 'code wilaya*', 'wilaya de livraison', 'commune de livraison*', 'adresse de livraison*', 'produit*', 'poids (kg)', 'montant du colis*', 'remarque', 'FRAGILE' + YN, 'ECHANGE' + YN, 'PICK UP' + YN, 'RECOUVREMENT' + YN, 'STOP DESK' + YN, 'Lien map'];
+  const lines = rows.map((r) => {
+    const wfr = WILAYAS_FR[r.wilaya_code - 1] || r.wilaya || '';
+    const cname = (colors.find((c) => c.id === r.color) || {}).name || '';
+    return [r.ref, r.name, r.phone, '', r.wilaya_code, wfr, r.commune, r.address || `${r.commune}, ${wfr}`, `${product}${cname ? ' ' + cname : ''} x${r.qty}`, '', r.total, r.notes || '', '', '', '', '', r.delivery_type === 'desk' ? 'OUI' : '', ''].map(cell).join(';');
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="ecotrack_orders.csv"');
+  res.send([head.map(cell).join(';'), ...lines].join('\r\n') + '\r\n');
 });
 
 app.use('/api/admin', adm);
