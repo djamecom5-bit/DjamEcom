@@ -282,7 +282,7 @@ footer b{color:#fff}
   var $=function(id){return document.getElementById(id)};
   var cfg=DEFAULT, demo=false, color=null, qty=1;
   var sid=(function(){try{var s=localStorage.getItem('sid');if(!s){s=(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));localStorage.setItem('sid',s)}return s}catch(e){return 'x'+Math.random().toString(36).slice(2)}})();
-  var fmt=function(n){return Number(n).toLocaleString('en-US').replace(/,/g,' ')+' دج'};
+  var fmt=function(n){return '\u2066'+Number(n).toLocaleString('en-US').replace(/,/g,' ')+'\u2069 دج'};
 
   function toDigits(s){return String(s).replace(/[٠-٩]/g,function(c){return c.charCodeAt(0)-0x660})}
   function normPhone(p){var d=toDigits(p).replace(/[\s\-().]/g,'');if(d.indexOf('+213')===0)d='0'+d.slice(4);else if(d.indexOf('00213')===0)d='0'+d.slice(5);return d}
