@@ -345,7 +345,7 @@ footer b{color:#fff}
     function build(){
       var list=(COMM&&COMM[code])||[];
       sel.innerHTML='<option value="">اختر البلدية…</option>';
-      list.forEach(function(c){var o=document.createElement('option');o.value=c[0];o.textContent=c[1]+' — '+c[0];sel.appendChild(o)});
+      list.forEach(function(c){var o=document.createElement('option');o.value=c[0];o.textContent=c[1]?c[1]+' — '+c[0]:c[0];sel.appendChild(o)});
       sel.disabled=false;
     }
     if(COMM)return build();
