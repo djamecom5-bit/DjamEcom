@@ -126,6 +126,7 @@ const DEFAULTS = {
     { id: 'beige', name: 'بيج وردي', hex: '#c9b2ad', frame: 'هيكل ذهبي', img: '/img/beige.webp', thumb: '/img/beige-thumb.webp' },
   ],
   fees: defaultFees(),
+  fees_from_api: false,
   free_delivery_qty: 0,
   whatsapp: '',
   phone_display: '',
