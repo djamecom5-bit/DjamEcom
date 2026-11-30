@@ -81,7 +81,7 @@
       <div class="bar"><input id="q" type="search" placeholder="بحث: اسم / هاتف / رقم الطلب" value="${esc(F.q)}">
       ${admin ? `<select id="ag"><option value="">كل الموظفين</option><option value="none">غير مُسند</option>${agents.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
       <input id="df" type="date" title="من" value="${F.from}"><input id="dt" type="date" title="إلى" value="${F.to}">
-      <a class="btn ghost" id="csv" href="#">⬇ CSV</a>` : ''}</div>
+      <a class="btn ghost" id="csv" href="#">⬇ CSV</a><a class="btn gold" id="eco" href="#" title="ملف جاهز للرفع على Ecotrack">⬇ Ecotrack</a>` : ''}</div>
       <div id="list"></div><div style="text-align:center"><button class="btn ghost" id="more" hidden>تحميل المزيد</button></div>`;
     drawChips();
     let t; $('#q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.q = e.target.value; loadOrders(true); }, 350); };
@@ -89,6 +89,7 @@
       $('#ag').value = F.assigned; $('#ag').onchange = (e) => { F.assigned = e.target.value; loadOrders(true); };
       $('#df').onchange = (e) => { F.from = e.target.value; loadOrders(true); }; $('#dt').onchange = (e) => { F.to = e.target.value; loadOrders(true); };
       $('#csv').onclick = (e) => { e.preventDefault(); location.href = '/api/admin/export.csv?' + qs({ page: undefined }); };
+      $('#eco').onclick = (e) => { e.preventDefault(); location.href = '/api/admin/export-ecotrack.csv?' + qs({ page: undefined, status: F.status === 'all' ? 'confirmed' : F.status }); };
     }
     $('#more').onclick = () => { F.page++; loadOrders(false); };
     loadOrders(true);
