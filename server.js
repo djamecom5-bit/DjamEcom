@@ -363,7 +363,7 @@ adm.put('/settings', auth('admin', 'manager'), async (req, res) => {
   await num('price', 1); await num('old_price'); await num('free_delivery_qty'); await num('abandoned_after_min', 1);
   for (const k of ['product_name', 'whatsapp', 'phone_display', 'pixel_id', 'tiktok_pixel_id', 'delivery_provider']) if (b[k] !== undefined) await setSetting(k, clean(b[k], 100));
   for (const k of ['sheets_url', 'sheets_secret']) if (b[k] !== undefined) await setSetting(k, clean(b[k], 400));
-  for (const k of ['store_open', 'auto_ship']) if (b[k] !== undefined) await setSetting(k, !!b[k]);
+  for (const k of ['store_open', 'auto_ship', 'fees_from_api']) if (b[k] !== undefined) await setSetting(k, !!b[k]);
   if (b.fees) {
     const f = {};
     for (let c = 1; c <= 58; c++) f[c] = { home: Math.max(0, Math.round(+b.fees[c]?.home || 0)), desk: Math.max(0, Math.round(+b.fees[c]?.desk || 0)) };
