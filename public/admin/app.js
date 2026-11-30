@@ -147,7 +147,7 @@
       ${o.tracking ? `<p class="hint">رقم التتبع: <b>${esc(o.tracking)}</b> (${esc(o.provider)})</p>` : ''}${o.ship_error ? `<p class="err">خطأ الشحن: ${esc(o.ship_error)}</p>` : ''}
       ${locked ? '<p class="err">الطلب أُرسل لشركة التوصيل — للمدير فقط.</p>' : ''}
       <div class="acts"><button class="btn" id="m-save" ${locked ? 'disabled' : ''}>حفظ</button>
-      ${admin && o.status === 'confirmed' ? '<button class="btn gold" id="m-ship">🚚 إرسال لشركة التوصيل</button>' : ''}</div>
+      ${admin && o.status === 'confirmed' ? '<button class="btn gold" id="m-ship">🚚 إرسال لشركة التوصيل</button>' : ''}${admin ? '<button class="btn red" id="m-del" type="button">🗑 حذف الطلب</button>' : ''}</div>
       <div style="margin-top:14px">${o.logs.map((l) => `<div class="log">${when(l.created_at)} · ${esc(l.who || 'العميل')} · ${esc(l.note || l.action)}</div>`).join('')}</div>`,
     (el, close) => {
       const orig = o.total;
@@ -155,6 +155,11 @@
         const body = { name: $('#m-name', el).value, phone: $('#m-phone', el).value, wilaya_code: +$('#m-wil', el).value, commune: $('#m-com', el).value, address: $('#m-addr', el).value, delivery_type: $('#m-dt', el).value, color: $('#m-col', el).value, qty: +$('#m-qty', el).value, status: $('#m-st', el).value, notes: $('#m-notes', el).value };
         if (admin) { body.assigned_to = $('#m-ag', el).value || null; if (+$('#m-total', el).value !== orig) body.total = +$('#m-total', el).value; }
         try { await api('admin/orders/' + id, { method: 'PATCH', body }); toast('تم الحفظ'); close(); await refreshStats(true); loadOrders(true); } catch (e) { fail(e); }
+      };
+      const dl = $('#m-del', el);
+      if (dl) dl.onclick = async () => {
+        if (!confirm('حذف الطلب ' + o.ref + ' نهائياً؟ لا يمكن التراجع.' + (['shipped', 'delivered'].includes(o.status) ? '\n⚠️ هذا الطلب أُرسل لشركة التوصيل — الحذف هنا لا يلغيه عندهم.' : ''))) return;
+        try { await api('admin/orders/' + id, { method: 'DELETE' }); toast('تم حذف الطلب'); close(); await refreshStats(true); loadOrders(true); } catch (e) { fail(e); }
       };
       const sh = $('#m-ship', el);
       if (sh) sh.onclick = async () => { sh.disabled = true; try { const r = await api('admin/orders/ship', { method: 'POST', body: { ids: [id] } }); if (r[0].ok) { toast('تم الإرسال'); close(); loadOrders(true); } else { toast(r[0].error, true); sh.disabled = false; } } catch (e) { fail(e); sh.disabled = false; } };
