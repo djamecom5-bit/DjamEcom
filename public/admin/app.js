@@ -240,7 +240,7 @@
     let s; try { s = await api('admin/settings'); } catch (e) { return fail(e); }
     const A = me.role === 'admin';   // only the owner sees pixel / sheets / delivery API / fees
     if (!A) s = { whatsapp: '', phone_display: '', pixel_id: '', tiktok_pixel_id: '', abandoned_after_min: 5, sheets_url: '', sheets_secret: '', delivery_provider: 'none', auto_ship: false, delivery_config: {}, providers: [], wilayas: [], fees: {}, ...s };
-    const inp = (id, label, val, type = 'text', extra = '') => `<div class="f"><label>${label}</label><input id="s-${id}" type="${type}" value="${esc(val)}" ${extra}></div>`;
+    const inp = (id, label, val, type = 'text', extra = '') => `<div class="f"><label>${label}</label>${type === 'number' ? `<input id="s-${id}" type="text" inputmode="numeric" dir="ltr" data-num="1" style="text-align:right" value="${esc(val)}" ${extra}>` : `<input id="s-${id}" type="${type}" value="${esc(val)}" ${extra}>`}</div>`;
     $('#main').innerHTML = `
       <details open><summary>المنتج والأسعار</summary><div>${inp('product_name', 'اسم المنتج', s.product_name)}
         <div class="r2">${inp('price', 'السعر (دج)', s.price, 'number')}${inp('old_price', 'السعر القديم (اختياري، 0 = مخفي)', s.old_price, 'number')}</div>
@@ -272,7 +272,7 @@
       </div></details>
       <button class="btn" id="s-save" style="width:100%;margin-top:6px">حفظ الإعدادات</button>`;
     if (!A) $$('#main details').forEach((d) => { if (!d.querySelector('summary').textContent.includes('المنتج')) d.remove(); });
-    const g = (id) => $('#s-' + id).value;
+    const g = (id) => { const e = $('#s-' + id); return e.dataset.num ? e.value.replace(/[\s,،٬]/g, '') : e.value; };
     $('#s-save').onclick = async () => {
       const colors = {}; s.colors.forEach((c) => (colors[c.id] = { name: g('cn-' + c.id), frame: g('cf-' + c.id) }));
       if (!A) { try { await api('admin/settings', { method: 'PUT', body: { product_name: g('product_name'), price: +g('price'), old_price: +g('old_price'), free_delivery_qty: +g('free_delivery_qty'), store_open: $('#s-store_open').checked, colors } }); cfg = await (await fetch('/api/config')).json(); toast('تم الحفظ'); } catch (e) { fail(e); } return; }
