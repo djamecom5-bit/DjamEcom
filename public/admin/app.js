@@ -251,10 +251,15 @@
         <div class="f sw"><input type="checkbox" id="s-auto_ship" ${s.auto_ship ? 'checked' : ''}><label style="margin:0">إرسال تلقائي عند التأكيد</label></div>
         <div class="f"><label>إعدادات API (JSON: token, ...)</label><textarea id="s-delivery_config" rows="3" dir="ltr">${esc(JSON.stringify(s.delivery_config || {}, null, 1))}</textarea></div></div></details>
       <details><summary>أسعار التوصيل حسب الولاية</summary><div>
+        <div class="f sw" style="margin-bottom:10px"><input type="checkbox" id="s-fees_from_api" ${s.fees_from_api ? 'checked' : ''}><label style="margin:0">استخدام أسعار شركة التوصيل (API) — عند التفعيل تُقفل الأسعار ويمكن جلبها من الـ API</label></div>
         <div class="acts" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
-          <span style="font-size:13px;color:var(--m)">تعبئة سريعة:</span>
-          <span style="display:flex;gap:4px;align-items:center"><label style="font-size:12px">منزل</label><input id="bulk-home" type="number" style="width:70px" placeholder="دج"><button class="btn ghost sm" id="fill-home">تطبيق الكل</button></span>
-          <span style="display:flex;gap:4px;align-items:center"><label style="font-size:12px">مكتب</label><input id="bulk-desk" type="number" style="width:70px" placeholder="دج"><button class="btn ghost sm" id="fill-desk">تطبيق الكل</button></span>
+          <button class="btn ghost sm" id="fees-zero">🎉 توصيل مجاني لكل الولايات (0)</button>
+          <span style="display:flex;gap:4px;align-items:center"><label style="font-size:12px">منزل</label><input id="bulk-home" type="number" min="0" style="width:70px" placeholder="دج"><button class="btn ghost sm" id="fill-home">تطبيق الكل</button></span>
+          <span style="display:flex;gap:4px;align-items:center"><label style="font-size:12px">مكتب</label><input id="bulk-desk" type="number" min="0" style="width:70px" placeholder="دج"><button class="btn ghost sm" id="fill-desk">تطبيق الكل</button></span>
+        </div>
+        <div class="acts" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
+          <button class="btn ghost sm" id="fees-tpl">⬇ نموذج CSV</button>
+          <label class="btn ghost sm" style="cursor:pointer;margin:0">⬆ استيراد ملف CSV<input type="file" id="fees-file" accept=".csv,.txt" hidden></label>
           <button class="btn ghost sm" id="fetch-fees">🔄 جلب من API الشركة</button>
         </div>
         <div id="fees-status" style="font-size:12px;color:var(--m);margin-bottom:6px"></div>
@@ -268,15 +273,39 @@
       if (!A) { try { await api('admin/settings', { method: 'PUT', body: { product_name: g('product_name'), price: +g('price'), old_price: +g('old_price'), free_delivery_qty: +g('free_delivery_qty'), store_open: $('#s-store_open').checked, colors } }); cfg = await (await fetch('/api/config')).json(); toast('تم الحفظ'); } catch (e) { fail(e); } return; }
       let dc = {}; try { dc = JSON.parse(g('delivery_config') || '{}'); } catch { return toast('JSON غير صالح في إعدادات API', true); }
       const fees = {}; $$('.fee').forEach((i) => { (fees[i.dataset.c] = fees[i.dataset.c] || {})[i.dataset.t] = +i.value; });
-      const body = { product_name: g('product_name'), price: +g('price'), old_price: +g('old_price'), free_delivery_qty: +g('free_delivery_qty'), whatsapp: g('whatsapp'), phone_display: g('phone_display'), pixel_id: g('pixel_id'), tiktok_pixel_id: g('tiktok_pixel_id'), abandoned_after_min: +g('abandoned_after_min'), sheets_url: g('sheets_url'), sheets_secret: g('sheets_secret'), delivery_provider: g('delivery_provider'), delivery_config: dc, store_open: $('#s-store_open').checked, auto_ship: $('#s-auto_ship').checked, fees, colors };
+      const body = { product_name: g('product_name'), price: +g('price'), old_price: +g('old_price'), free_delivery_qty: +g('free_delivery_qty'), whatsapp: g('whatsapp'), phone_display: g('phone_display'), pixel_id: g('pixel_id'), tiktok_pixel_id: g('tiktok_pixel_id'), abandoned_after_min: +g('abandoned_after_min'), sheets_url: g('sheets_url'), sheets_secret: g('sheets_secret'), delivery_provider: g('delivery_provider'), delivery_config: dc, store_open: $('#s-store_open').checked, auto_ship: $('#s-auto_ship').checked, fees_from_api: $('#s-fees_from_api').checked, fees, colors };
       try { await api('admin/settings', { method: 'PUT', body }); cfg = await (await fetch('/api/config')).json(); toast('تم الحفظ'); } catch (e) { fail(e); }
     };
     if (A) {
-    $('#fill-home').onclick = () => { const v = +$('#bulk-home').value; if (!v) return; $$('.fee[data-t="home"]').forEach((i) => (i.value = v)); };
-    $('#fill-desk').onclick = () => { const v = +$('#bulk-desk').value; if (!v) return; $$('.fee[data-t="desk"]').forEach((i) => (i.value = v)); };
+    const feeInputs = () => $$('.fee');
+    const setAll = (t, v) => $$(`.fee[data-t="${t}"]`).forEach((i) => (i.value = v));
+    const applyLock = () => { const on = $('#s-fees_from_api').checked; feeInputs().forEach((i) => (i.disabled = on)); ['fees-zero', 'fill-home', 'fill-desk', 'bulk-home', 'bulk-desk', 'fees-file'].forEach((id) => ($('#' + id).disabled = on)); $('#fetch-fees').disabled = !on; };
+    $('#s-fees_from_api').onchange = applyLock; applyLock();
+    $('#fees-zero').onclick = () => { setAll('home', 0); setAll('desk', 0); $('#fees-status').textContent = 'تم وضع كل الأسعار 0 — اضغط "حفظ الإعدادات" لتطبيقها'; };
+    $('#fill-home').onclick = () => { const v = $('#bulk-home').value; if (v === '') return; setAll('home', Math.max(0, +v)); };
+    $('#fill-desk').onclick = () => { const v = $('#bulk-desk').value; if (v === '') return; setAll('desk', Math.max(0, +v)); };
+    $('#fees-tpl').onclick = () => {
+      const rows = ['code;wilaya;home;desk', ...s.wilayas.map((n, i) => `${i + 1};${n};${s.fees[i + 1].home};${s.fees[i + 1].desk}`)];
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'delivery_fees.csv'; a.click();
+    };
+    $('#fees-file').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const st = $('#fees-status'); let n = 0;
+      (await f.text()).replace(/^\ufeff/, '').split(/\r?\n/).forEach((line) => {
+        const c = line.split(/[;,\t]/).map((x) => x.trim().replace(/^"|"$/g, ''));
+        const code = parseInt(c[0], 10); if (!(code >= 1 && code <= 58)) return;   // skips the header and blank lines
+        const hv = c.length >= 4 ? c[2] : c[1], dv = c.length >= 4 ? c[3] : c[2];
+        const h = $(`.fee[data-c="${code}"][data-t="home"]`), d = $(`.fee[data-c="${code}"][data-t="desk"]`);
+        if (h && hv !== undefined && hv !== '' && !isNaN(+hv)) h.value = Math.max(0, Math.round(+hv));
+        if (d && dv !== undefined && dv !== '' && !isNaN(+dv)) d.value = Math.max(0, Math.round(+dv));
+        n++;
+      });
+      e.target.value = '';
+      st.textContent = n ? `✅ تم استيراد ${n} ولاية — راجع الجدول ثم اضغط "حفظ الإعدادات"` : '❌ لم يتم العثور على أسطر صالحة (الأعمدة: code;wilaya;home;desk)';
+    };
     $('#fetch-fees').onclick = async () => {
       const provider = $('#s-delivery_provider') ? $('#s-delivery_provider').value : '';
-      if (!provider || provider === 'none') { toast('اختر شركة التوصيل أولاً من قسم "شركة التوصيل (API)"', true); return; }
+      if (!provider || provider === 'none') { toast('اختر شركة التوصيل واضغط "حفظ الإعدادات" أولاً (قسم شركة التوصيل)', true); return; }
       const st = $('#fees-status'); st.textContent = '⏳ جارٍ الجلب...';
       try {
         const r = await api('admin/delivery/fees');
