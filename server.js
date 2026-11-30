@@ -182,6 +182,13 @@ adm.get('/orders/:id', async (req, res) => {
   res.json(o);
 });
 
+adm.delete('/orders/:id', auth('admin', 'manager'), async (req, res) => {   // Superadmin + Admin only (logs are removed with the order)
+  const o = await db.get('SELECT id,ref,name,status FROM orders WHERE id=?', int(req.params.id));
+  if (!o) return res.status(404).json({ error: 'غير موجود' });
+  await db.run('DELETE FROM orders WHERE id=?', o.id);
+  console.log(`[order deleted] ${o.ref} (${o.status}) by user ${req.user.id}`);
+  res.json({ ok: true });
+});
 adm.patch('/orders/:id', async (req, res) => {
   const o = await db.get('SELECT * FROM orders WHERE id=?', int(req.params.id));
   if (!o || (!isAdmin(req) && o.assigned_to !== req.user.id)) return res.status(404).json({ error: 'غير موجود' });
