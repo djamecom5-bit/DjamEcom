@@ -153,7 +153,7 @@ footer b{color:#fff}
 </style>
 </head>
 <body>
-<div class="bar">🚚 توصيل لـ <b>58 ولاية</b> · الدفع <b>عند الاستلام</b> · اتصال لتأكيد الطلب</div>
+<div class="bar">🚚 توصيل <b>مجاني</b> لـ <b>58 ولاية</b> · الدفع <b>عند الاستلام</b> · اتصال لتأكيد الطلب</div>
 <header><div class="wrap">
   <div class="logo">
     <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 28V14a8 8 0 0 1 16 0v14"/><path d="M6 20h20M10 28v-4M22 28v-4"/></svg>
@@ -213,7 +213,7 @@ footer b{color:#fff}
     <h1>صلِّ <em>جالساً</em> بكل راحة،<br>بدون تعب في الركبتين أو الظهر</h1>
     <p class="lead">كرسي صلاة مبطّن بمسند ظهر مريح وذراع جانبي مخصص للسجود، بهيكل معدني متين قابل للطي. مناسب لكبار السن ولكل من يجد صعوبة في الجلوس على الأرض.</p>
         <div class="chips">
-      <span>✅ الدفع عند الاستلام</span><span>🚚 توصيل لـ 58 ولاية</span><span>📦 قابل للطي</span><span>🎨 لونان</span>
+      <span>✅ الدفع عند الاستلام</span><span>🚚 توصيل لـ 58 ولاية</span><span>🎁 توصيل مجاني</span><span>📦 قابل للطي</span><span>🎨 لونان</span>
     </div>
     <div class="price"><span class="now" id="price1">—</span><span class="old" id="old1"></span></div>
     <a href="#order" class="btn pulse">اطلب الآن · الدفع عند الاستلام</a>
@@ -325,11 +325,13 @@ footer b{color:#fff}
 
   function wil(){var v=+$('wilaya').value;return cfg.wilayas.filter(function(w){return w.code===v})[0]}
   function dtype(){return document.querySelector('input[name=dt]:checked').value}
-  function fee(){var w=wil();if(!w)return null;if(cfg.free_delivery_qty>0&&qty>=cfg.free_delivery_qty)return 0;return dtype()==='desk'?w.desk:w.home}
+  function allFree(){return cfg.wilayas&&cfg.wilayas.length>0&&cfg.wilayas.every(function(w){return !w.home&&!w.desk})}
+  function fee(){var w=wil();if(!w)return allFree()?0:null;if(cfg.free_delivery_qty>0&&qty>=cfg.free_delivery_qty)return 0;return dtype()==='desk'?w.desk:w.home}
   function update(){
     var w=wil(),f=fee();
-    $('feeHome').textContent=w?(cfg.free_delivery_qty>0&&qty>=cfg.free_delivery_qty?'مجاني':fmt(w.home)):'اختر الولاية';
-    $('feeDesk').textContent=w?(cfg.free_delivery_qty>0&&qty>=cfg.free_delivery_qty?'مجاني':fmt(w.desk)):'اختر الولاية';
+    var AF=allFree();
+    $('feeHome').textContent=AF?'مجاني':w?(cfg.free_delivery_qty>0&&qty>=cfg.free_delivery_qty?'مجاني':fmt(w.home)):'اختر الولاية';
+    $('feeDesk').textContent=AF?'مجاني':w?(cfg.free_delivery_qty>0&&qty>=cfg.free_delivery_qty?'مجاني':fmt(w.desk)):'اختر الولاية';
     $('sP').textContent=qty>1?qty+' × '+fmt(cfg.price):fmt(cfg.price);
     $('sD').textContent=f===null?'اختر الولاية':(f===0?'مجاني 🎉':fmt(f));
     $('sT').textContent=fmt(cfg.price*qty+(f||0));
