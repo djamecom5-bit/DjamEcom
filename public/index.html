@@ -148,13 +148,11 @@ footer b{color:#fff}
 .wa{position:fixed;inset-inline-start:14px;bottom:92px;z-index:49;width:54px;height:54px;border-radius:50%;background:#25d366;display:none;place-items:center;box-shadow:0 8px 20px -6px rgba(0,0,0,.4)}
 .wa.on{display:grid}
 .wa svg{width:30px;height:30px;color:#fff}
-.demo{position:fixed;top:0;inset-inline-start:0;background:#b3392b;color:#fff;font-size:11px;padding:2px 10px;z-index:99;border-end-end-radius:8px;display:none}
 @media(min-width:900px){body{padding-bottom:0}.sticky{display:none}.wa{bottom:20px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<div class="demo" id="demo">معاينة — الطلبات لا تُرسل</div>
 <div class="bar">🚚 توصيل لـ <b>58 ولاية</b> · الدفع <b>عند الاستلام</b> · اتصال لتأكيد الطلب</div>
 <header><div class="wrap">
   <div class="logo">
@@ -182,7 +180,7 @@ footer b{color:#fff}
         <div class="f"><label for="phone">رقم الهاتف</label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="05 / 06 / 07 XX XX XX XX" dir="ltr" style="text-align:right"></div>
         <div class="row2">
           <div class="f"><label for="wilaya">الولاية</label><select id="wilaya" name="wilaya"><option value="">اختر الولاية…</option></select></div>
-          <div class="f"><label for="commune">البلدية</label><input id="commune" name="commune" type="text" autocomplete="address-level2" placeholder="اسم البلدية"></div>
+          <div class="f"><label for="commune">البلدية</label><select id="commune" name="commune" disabled><option value="">اختر الولاية أولاً…</option></select></div>
         </div>
         <div class="f"><label>طريقة التوصيل</label>
           <div class="opts">
@@ -190,7 +188,6 @@ footer b{color:#fff}
             <label class="opt"><input type="radio" name="dt" value="desk"><span><div>🏬 إلى المكتب<small id="feeDesk">—</small></div></span></label>
           </div>
         </div>
-        <div class="f" id="addrBox"><label for="address">العنوان</label><input id="address" name="address" type="text" autocomplete="street-address" placeholder="الحي، الشارع، رقم المنزل"></div>
         <div class="f"><label>الكمية</label>
           <div class="qty"><button type="button" id="plus" aria-label="زيادة">+</button><output id="qv">1</output><button type="button" id="minus" aria-label="نقصان">−</button></div>
         </div>
@@ -315,7 +312,6 @@ footer b{color:#fff}
     if(cfg.whatsapp){$('wa').href='https://wa.me/'+cfg.whatsapp.replace(/\D/g,'')+'?text='+encodeURIComponent('السلام عليكم، أريد الاستفسار عن كرسي الصلاة');$('wa').classList.add('on')}
     if(!cfg.store_open){$('submit').disabled=true;$('submit').textContent='الطلبات متوقفة مؤقتاً'}
     $('yr').textContent=new Date().getFullYear();
-    if(demo)$('demo').style.display='block';
     pixel();update();
   }
 
@@ -338,11 +334,26 @@ footer b{color:#fff}
     $('sD').textContent=f===null?'اختر الولاية':(f===0?'مجاني 🎉':fmt(f));
     $('sT').textContent=fmt(cfg.price*qty+(f||0));
     $('qv').textContent=qty;
-    $('addrBox').style.display=dtype()==='home'?'':'none';
   }
   $('plus').onclick=function(){qty=Math.min(qty+1,20);update();track()};
   $('minus').onclick=function(){qty=Math.max(qty-1,1);update();track()};
-  $('wilaya').onchange=function(){update();track()};
+  var COMM=null;
+  function fillCommunes(){
+    var sel=$('commune'),code=$('wilaya').value;
+    sel.innerHTML='';
+    if(!code){sel.disabled=true;sel.innerHTML='<option value="">اختر الولاية أولاً…</option>';return}
+    function build(){
+      var list=(COMM&&COMM[code])||[];
+      sel.innerHTML='<option value="">اختر البلدية…</option>';
+      list.forEach(function(c){var o=document.createElement('option');o.value=c[0];o.textContent=c[1]?c[1]+' — '+c[0]:c[0];sel.appendChild(o)});
+      sel.disabled=false;
+    }
+    if(COMM)return build();
+    sel.disabled=true;sel.innerHTML='<option value="">جارٍ التحميل…</option>';
+    fetch('/communes.json').then(function(r){return r.json()}).then(function(j){COMM=j;build()}).catch(function(){sel.innerHTML='<option value="">تعذّر التحميل — أعد المحاولة</option>'});
+  }
+  $('wilaya').onchange=function(){fillCommunes();update();track()};
+  $('commune').onchange=track;
   [].forEach.call(document.querySelectorAll('input[name=dt]'),function(r){r.onchange=update});
 
   /* abandoned-cart tracking (debounced) */
@@ -355,7 +366,7 @@ footer b{color:#fff}
       post('/api/cart',{sid:sid,name:name,phone:phone,wilaya_code:+$('wilaya').value||null,color:color,qty:qty}).catch(function(){});
     },900);
   }
-  ['name','phone','commune','address'].forEach(function(id){$(id).addEventListener('input',track)});
+  ['name','phone'].forEach(function(id){$(id).addEventListener('input',track)});
   window.addEventListener('pagehide',function(){
     var name=$('name').value.trim(),phone=normPhone($('phone').value);
     if((name||phone)&&!demo&&!done&&navigator.sendBeacon)navigator.sendBeacon('/api/cart',new Blob([JSON.stringify({sid:sid,name:name,phone:phone,wilaya_code:+$('wilaya').value||null,color:color,qty:qty})],{type:'application/json'}));
@@ -374,14 +385,13 @@ footer b{color:#fff}
   [].forEach.call(document.querySelectorAll('input,select'),function(i){i.addEventListener('input',function(){i.classList.remove('bad')})});
   $('f').addEventListener('submit',function(ev){
     ev.preventDefault();$('err').style.display='none';
-    var name=$('name').value.trim(),phone=normPhone($('phone').value),wc=+$('wilaya').value,commune=$('commune').value.trim(),addr=$('address').value.trim(),dt=dtype();
+    var name=$('name').value.trim(),phone=normPhone($('phone').value),wc=+$('wilaya').value,commune=$('commune').value.trim(),dt=dtype();
     if(name.length<3)return showErr('الرجاء إدخال الاسم الكامل',$('name'));
     if(!/^0[567]\d{8}$/.test(phone))return showErr('رقم الهاتف غير صحيح (مثال: 0555123456)',$('phone'));
     if(!wc)return showErr('الرجاء اختيار الولاية',$('wilaya'));
-    if(commune.length<2)return showErr('الرجاء إدخال البلدية',$('commune'));
-    if(dt==='home'&&addr.length<3)return showErr('الرجاء إدخال العنوان للتوصيل إلى المنزل',$('address'));
+    if(commune.length<2)return showErr('الرجاء اختيار البلدية',$('commune'));
     var btn=$('submit');btn.disabled=true;btn.textContent='جاري الإرسال…';
-    var body={sid:sid,name:name,phone:phone,wilaya_code:wc,commune:commune,address:addr,delivery_type:dt,color:color,qty:qty,website:document.querySelector('[name=website]').value,utm:location.search.slice(1,200)};
+    var body={sid:sid,name:name,phone:phone,wilaya_code:wc,commune:commune,delivery_type:dt,color:color,qty:qty,website:document.querySelector('[name=website]').value,utm:location.search.slice(1,200)};
     var total=cfg.price*qty+(fee()||0);
     (demo?Promise.resolve({ref:'K'+Math.random().toString(36).slice(2,7).toUpperCase()}):post('/api/orders',body)).then(function(r){
       done=true;
