@@ -3,7 +3,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const money = (n) => Number(n || 0).toLocaleString('en-US').replace(/,/g, ' ') + ' دج';
+  const money = (n) => '\u2066' + Number(n || 0).toLocaleString('en-US').replace(/,/g, ' ') + '\u2069 دج';
   const ST = { new: ['جديد', '#2563eb'], no_answer: ['لا يرد', '#d97706'], postponed: ['مؤجل', '#7c3aed'], confirmed: ['مؤكد', '#15803d'], cancelled: ['ملغى', '#b91c1c'], shipped: ['في التوصيل', '#0e7490'], delivered: ['تم التسليم', '#166534'], returned: ['مرتجع', '#6b7280'] };
   const CONF_ST = ['new', 'no_answer', 'postponed', 'confirmed', 'cancelled'];
   const when = (d) => { if (!d) return ''; const t = new Date(d.replace(' ', 'T') + 'Z'); const p = (n) => String(n).padStart(2, '0'); return `${p(t.getDate())}/${p(t.getMonth() + 1)} ${p(t.getHours())}:${p(t.getMinutes())}`; };
